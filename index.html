@@ -29,7 +29,7 @@ label{display:block;margin:8px 0}label input{display:block;width:100%}
 <script>
 const $=s=>document.querySelector(s),app=$('#app'),KEY='bammy1';
 let db={},me=null;try{db=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
+let save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
 const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const Q=(t,lesson,qs)=>({t,lesson,qs:qs.split('\n').map(x=>x.split('|'))});
 // question format: question|right|wrong|wrong|why
@@ -305,4 +305,42 @@ jbox|Junction box|An enclosure where cables are joined.|Keeps joints covered and
 tester|Voltage tester|An instrument that shows whether a conductor is live.|Confirms a circuit is dead before you touch it. Test the tester before and after.`;
 function materials(){scrollTo(0,0);app.innerHTML=head('Materials and terms')+MATS.split('\n').map(x=>{const [k,n,what,why]=x.split('|');return`<div class="card">${pic(k,n)}<h3>${n}</h3><p>${what}</p><p><b>Why it is needed:</b> ${why}</p></div>`}).join('')}
 login();
-</script></body></html>
+</script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const sb=supabase.createClient('https://cviwfwdwokepugmgfwmo.supabase.co','sb_publishable_cZQU8EiJus0IJPZ40fAaIg_7LEQG571');
+let uid=null;
+const say=m=>{const e=$('[role=status]');e?e.textContent=m:alert(m)};
+save=async()=>{if(!me||!uid)return;const data={};FIELDS.forEach(([k])=>data[k]=me[k]||'');data.photo=me.photo||'';
+const progress={done:me.done,tries:me.tries,date:me.date,passed:core(),total:total()};
+const {error}=await sb.from('profiles').upsert({id:uid,data,progress,updated_at:new Date().toISOString()});if(error)say('Not saved: '+error.message)};
+const creds='<label>Email<input id="em" type="email" autocomplete="email"></label><label>Password (8 characters or more)<input id="pw" type="password"></label>';
+login=async function(msg=''){if(uid){uid=null;await sb.auth.signOut()}me=null;
+app.innerHTML=`<h1>Bammylight Wiring Academy</h1><p>Learn it, wire it, pass it.</p><div class="card">${creds}<p role="status">${esc(msg)}</p><button class="main" id="go">Sign in</button> <button id="new">Create account</button></div>`;
+$('#go').onclick=async()=>{const {data,error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});error?say(error.message):load(data.user)};
+$('#new').onclick=()=>form({})};
+async function load(user){const {data,error}=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();if(error)return say('Could not load your account: '+error.message);
+uid=user.id;if(!data){me=null;return form({},'Complete your details.')}me={done:[],tries:0,date:'',...data.data,...data.progress};home()}
+form=function(v=me||{},msg=''){scrollTo(0,0);const edit=!!me;let photo=v.photo||'';
+app.innerHTML=(edit?head('My profile'):'<h2>Create your account</h2>')+`<div class="card"><img id="pv" class="face" alt="Your picture" ${photo?`src="${esc(photo)}"`:'hidden'}><label>Your picture<input id="ph" type="file" accept="image/*"></label>${FIELDS.filter(f=>f[0]!=='email').map(([k,l,t,r])=>`<label>${l}${r?' *':''}<input id="f-${k}" type="${t}" value="${esc(v[k]||'')}"></label>`).join('')}${edit||uid?'':creds}<p role="status">${esc(msg)}</p><button class="main" id="sv">Save</button> ${edit?'':'<button id="bk">Back</button>'}</div><p class="mute">Your details are saved in Bammylight's online database for your training record. Under 18? Ask a parent or guardian first.</p>`;
+if(!edit)$('#bk').onclick=()=>login();
+$('#ph').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),m=Math.min(im.width,im.height);c.width=c.height=200;c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,200,200);photo=c.toDataURL('image/jpeg',.8);$('#pv').src=photo;$('#pv').hidden=false};im.onerror=()=>say('Use a JPG or PNG picture.');im.src=URL.createObjectURL(f)};
+$('#sv').onclick=async()=>{const u={photo};FIELDS.forEach(([k])=>{const e=$('#f-'+k);if(e)u[k]=e.value.trim()});
+const bad=FIELDS.find(f=>f[3]&&!u[f[0]]);if(bad)return say('Please fill in: '+bad[1]);
+if(!uid){const {data,error}=await sb.auth.signUp({email:$('#em').value.trim(),password:$('#pw').value});if(error)return say(error.message);if(!data.session)return say('Check your email to confirm, then sign in.');uid=data.user.id;u.email=data.user.email}
+if(!u.email){const {data}=await sb.auth.getUser();u.email=data.user.email}
+me={done:[],tries:0,date:'',...me,...u};await save();home()}};
+const oldHome=home;
+home=function(){oldHome();const b=document.createElement('button');b.className='main';b.textContent='Tests and assignments from your instructor';b.onclick=tasks;$('#ls').before(b)};
+async function tasks(){app.innerHTML=head('Tests and assignments')+'<p role="status">Loading...</p>';
+const [a,s]=await Promise.all([sb.from('assignments').select('*').order('created_at',{ascending:false}),sb.from('submissions').select('*').eq('user_id',uid)]);
+if(a.error||s.error)return say((a.error||s.error).message);say(a.data.length?'':'Nothing has been set yet.');
+a.data.forEach(t=>{const got=s.data.find(x=>x.assignment_id===t.id),d=document.createElement('div');d.className='card';
+const qs=(t.questions||'').split('\n').filter(x=>x.trim()).map(x=>x.split('|').map(y=>y.trim()));
+d.innerHTML=`<h3>${esc(t.title)}</h3><p>${esc(t.body||'')}</p>${t.due?`<p>Due: ${esc(t.due)}</p>`:''}`+(got?`<p><b>Submitted${got.total?`: ${+got.score} of ${+got.total}`:''}</b></p>`:(t.kind==='test'?qs.map((q,i)=>`<p><b>${esc(q[0])}</b></p>`+q.slice(1).sort(()=>Math.random()-.5).map(o=>`<label><input type="radio" style="width:auto;display:inline" name="${t.id}-${i}" value="${esc(o)}"> ${esc(o)}</label>`).join('')).join(''):'<label>Your answer<input class="ans"></label>')+'<button>Submit</button>');
+app.append(d);const btn=d.querySelector('button');if(btn)btn.onclick=async()=>{const picks=qs.map((q,i)=>d.querySelector(`[name="${t.id}-${i}"]:checked`)?.value),test=t.kind==='test',ans=test?JSON.stringify(picks):d.querySelector('.ans').value.trim();
+if(test?picks.includes(undefined):!ans)return alert('Answer everything first.');
+const {error}=await sb.from('submissions').insert({assignment_id:t.id,user_id:uid,answer:ans,score:test?qs.filter((q,i)=>picks[i]===q[1]).length:0,total:test?qs.length:0});error?alert(error.message):tasks()}})}
+login();
+sb.auth.getSession().then(({data})=>{if(data.session)load(data.session.user)});
+</script>
+</body></html>
