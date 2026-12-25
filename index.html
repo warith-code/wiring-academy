@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bammylight Enterprises Wiring Academy</title>
+<meta name="claude:search" content="A training app for electrical apprentices with lessons, quizzes and a tap-to-wire circuit simulator. Students pass levels in order, gain ranks and receive a certificate.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e9ecee;--card:#fff;--ink:#14283d;--mute:#53667a;--line:#c3ccd4;--go:#ffc20e;--l:#8a4b22;--n:#1668c7;--e:#3d9b35;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#101a26;--card:#1a2738;--ink:#eaf0f6;--mute:#9fb0c2;--line:#34475d;--l:#c47a45;--n:#4b9bf0}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101a26;--card:#1a2738;--ink:#eaf0f6;--mute:#9fb0c2;--line:#34475d;--l:#c47a45;--n:#4b9bf0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:16px}h1,h2,h3{font-family:'Barlow Condensed',Barlow,sans-serif;line-height:1.1;margin:12px 0}h1{font-size:2.2rem}
+button,input{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:8px;padding:9px 14px}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.main{background:var(--go);border-color:var(--go);color:#14283d;font-weight:600}
+.card{background:var(--card);border-radius:10px;padding:14px;margin:12px 0}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.mute{color:var(--mute)}
+.lvl{display:block;width:100%;text-align:left;margin:8px 0;border-left:8px solid var(--line)}.lvl.done{border-left-color:var(--e)}.lvl.next{border-left-color:var(--go)}
+.opt{display:block;width:100%;text-align:left;margin:6px 0}.opt.good{border-color:var(--e)}.opt.bad{border-color:#d33}
+#board{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:44px 20px;padding:14px 8px}
+.part{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:8px;text-align:center}.part.lit{background:#ffe27a;color:#14283d}
+.part .row{justify-content:center;gap:6px}.t{min-width:44px;height:44px;border-radius:50%;padding:0 4px;font-weight:600;position:relative;z-index:2}.t.sel{background:var(--go);color:#14283d}
+#wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}#wires path{fill:none;stroke-width:5;pointer-events:stroke;cursor:pointer;opacity:.85}
+.sw{width:18px;height:18px;border-radius:50%;display:inline-block}
+.pic{display:block;width:100%;max-width:220px;height:110px;object-fit:contain;margin:0 auto 8px;background:#fff;border-radius:8px}.part .pic{height:64px}
+label{display:block;margin:8px 0}label input{display:block;width:100%}
+.face{width:96px;height:96px;border-radius:50%;object-fit:cover}.face[hidden]{display:none}
+#cert{border:8px double var(--ink);text-align:center;padding:28px;background:#fff;color:#14283d}
+@media print{button,.no{display:none}body{background:#fff}}
+</style></head><body><main id="app"></main>
+<script>
+const $=s=>document.querySelector(s),app=$('#app'),KEY='bammy1';
+let db={},me=null;try{db=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
+const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const Q=(t,lesson,qs)=>({t,lesson,qs:qs.split('\n').map(x=>x.split('|'))});
+// question format: question|right|wrong|wrong|why
+const L=(t,brief,parts,loads)=>({t,brief,parts,loads});
+const S=['s','Supply',['L','N','E']],M=['mcb','MCB',['in','out']],lamp=n=>['lamp',n,['1','2']],s1=n=>['sw1',n,['COM','L1']],s2=n=>['sw2',n,['COM','L1','L2']];
+const levels=[
+Q('Safety first',['Before touching any conductor: switch off, lock off, and prove dead. Test your voltage tester on a known live source, test the circuit, then test the tester again.','Wear insulated footwear, keep hands dry and use insulated tools. If someone is being shocked, cut the power before touching them.'],
+`What do you do before working on a circuit?|Isolate, lock off and prove dead|Switch off the lamp switch|Wear a ring|A wall switch does not guarantee the circuit is dead.
+When do you check your voltage tester?|Before and after testing the circuit|Only once a year|Only when it looks damaged|This proves the tester worked at the moment you relied on it.
+A colleague is being shocked. First action?|Cut off the supply|Pull them by the hand|Pour water|Touching them can shock you too.
+Which fire extinguisher suits live electrical equipment?|CO2|Water|Foam|Water and foam conduct electricity.`),
+Q('Cables and materials',['Common twin-and-earth sizes: 1.5 mm² for lighting, 2.5 mm² for sockets, 4 to 6 mm² or more for cookers and heavy loads. Always confirm size from the load and cable length.','Colours: brown is live, blue is neutral, green and yellow is earth. Older buildings may use red for live and black for neutral.','Materials: conduit protects cables, boxes house connections, lamp holders take bulbs, and MCBs protect circuits.'],
+`Which colour is earth?|Green and yellow|Blue|Brown|Green and yellow is reserved for earth.
+Usual cable size for lighting?|1.5 mm²|16 mm²|0.2 mm²|Lighting loads are small, so 1.5 mm² is typical.
+Usual cable size for socket circuits?|2.5 mm²|0.5 mm²|25 mm²|Sockets carry more current than lights.
+What does conduit do?|Protects cables|Raises voltage|Stores current|It guards cables against damage.
+Which colour is neutral?|Blue|Green and yellow|Brown|Blue is neutral.`),
+L('One-way switch','Control one lamp from one switch. Live goes through the MCB, then the switch, then to the lamp. Neutral goes straight to the lamp.',[S,M,s1('Switch'),lamp('Lamp')],[[0]]),
+L('Two lamps, one switch','Connect two lamps in parallel so one switch controls both and each gets full voltage.',[S,M,s1('Switch'),lamp('Lamp A'),lamp('Lamp B')],[[0],[0]]),
+L('Two lamps, two switches','Switch 1 controls lamp A only. Switch 2 controls lamp B only.',[S,M,s1('Switch 1'),s1('Switch 2'),lamp('Lamp A'),lamp('Lamp B')],[[0],[1]]),
+Q('Protection and earthing',['An MCB trips on overload or short circuit. An RCD trips when current leaks to earth and helps protect people; 30 mA is the usual rating for that.','Earthing gives fault current a safe path so the protective device can disconnect. Never remove an earth.'],
+`What does an MCB protect against?|Overload and short circuit|Lightning only|Low units|It disconnects when current is too high.
+Usual RCD rating for protecting people?|30 mA|30 A|300 A|30 mA limits the danger from leakage.
+Where is a single-pole switch or MCB connected?|In the live conductor|In the neutral|In the earth|Breaking neutral leaves the load live.
+Why earth a metal case?|So a fault current can trip protection|To save energy|To brighten lamps|The case must not stay live.`),
+L('Socket outlet','Wire a socket. Live goes through the MCB to L, neutral to N and earth to E.',[S,M,['socket','Socket',['L','N','E']]],[]),
+L('Bell push','Make the bell ring only while the push button is pressed.',[S,M,['sw1','Bell push',['COM','L1']],['lamp','Bell',['1','2']]],[[0]]),
+L('Two-way switching','Staircase lighting: either switch must turn the lamp on or off. Link the two switches with two strappers (L1 and L2).',[S,M,s2('Switch 1'),s2('Switch 2'),lamp('Lamp')],[[0,1]]),
+L('Intermediate switching','Control one lamp from three places: two 2-way switches with an intermediate switch between them. Strappers from switch 1 go to A and B; from C and D they go to switch 2.',[S,M,s2('Switch 1'),['int','Intermediate',['A','B','C','D']],s2('Switch 2'),lamp('Lamp')],[[0,1,2]])
+];
+// supply practicals: each group is colour:terminals that must be joined
+const G=(t,brief,parts,need)=>({t,brief,parts,need:need.split(' ').map(g=>[g[0],g.slice(2).split(',')])});
+const P2=(k,n)=>[k,n,['L','N']],CO=['co','Changeover',['L1','N1','L2','N2','L','N']];
+levels.push(
+Q('Supply, meter and changeover',['Power travels from the utility pole on the service cable to the fuse and meter, then to the changeover and consumer unit. Only authorised utility (DisCo) staff may connect to the pole, meter or sealed cut-out. The order of fuse and meter varies, so follow your DisCo.','A changeover lets the building use either utility power or a generator, never both. This stops the generator feeding back into the grid, which can kill a line worker. On this board L1 and N1 are the utility input, L2 and N2 the generator input, and L and N the output.'],
+`Who may connect a service cable at the pole?|Authorised utility staff|Any apprentice|The house owner|Pole work is restricted and dangerous.
+What does a changeover switch do?|Selects one of two supplies|Adds two supplies together|Raises the voltage|Only one source feeds the building at a time.
+Why must a generator never back-feed the grid?|It can electrocute line workers|It saves too much fuel|It dims the meter|Workers may believe the line is dead.
+What does a meter measure?|Energy used in kWh|Cable length|Earth colour|Billing is by kilowatt-hours.
+Nominal single-phase voltage in Nigeria?|230 V|110 V|1000 V|The nominal supply is 230 V at 50 Hz.
+Where should a generator run?|Outdoors, away from windows|In the kitchen|In a closed room|Exhaust contains deadly carbon monoxide.
+A double-pole changeover switches which conductors?|Live and neutral|Earth only|Live only|Both poles of each source are separated.`),
+G('Changeover wiring','Connect utility and generator to the changeover, then its output to the consumer unit.',[P2('pole','Utility supply'),P2('gen','Generator'),CO,P2('cu','Consumer unit')],'l:0.0,2.0 n:0.1,2.1 l:1.0,2.2 n:1.1,2.3 l:2.4,3.0 n:2.5,3.1'),
+G('Pole to consumer unit','Build the whole route on the simulator: pole, meter, main fuse, changeover, consumer unit, plus the generator. The fuse goes in the live only.',[P2('pole','Pole'),['meter','Meter',['L1','N1','L2','N2']],['fuse','Main fuse',['in','out']],P2('gen','Generator'),CO,P2('cu','Consumer unit')],'l:0.0,1.0 n:0.1,1.1 l:1.2,2.0 l:2.1,4.0 n:1.3,4.1 l:3.0,4.2 n:3.1,4.3 l:4.4,5.0 n:4.5,5.1'),
+G('Two sockets on a radial','Feed two sockets from one MCB: live, neutral and earth run to the first socket and on to the second.',[S,['mcbx','MCB',['in','out']],['socket','Socket 1',['L','N','E']],['socket','Socket 2',['L','N','E']]],'l:0.0,1.0 l:1.1,2.0,3.0 n:0.1,2.1,3.1 e:0.2,2.2,3.2'),
+G('Consumer unit','Supply to main switch, then RCD, then one MCB for lighting and one for the socket. On the main switch and RCD, 1 is in and 2 is out.',[S,['main','Main switch',['L1','N1','L2','N2']],['rcd','RCD',['L1','N1','L2','N2']],['mcbx','Lights MCB',['in','out']],['mcbx','Socket MCB',['in','out']],['load','Lamp',['L','N']],['socket','Socket',['L','N','E']]],'l:0.0,1.0 n:0.1,1.1 l:1.2,2.0 n:1.3,2.1 l:2.2,3.0,4.0 l:3.1,5.0 l:4.1,6.0 n:2.3,5.1,6.1 e:0.2,6.2'),
+Q('Installation practice',['Plan the circuits, choose cable and protection from the load, keep joints inside boxes, and test before energising.'],
+`Where must cable joints be made?|In an accessible enclosure|Loose inside the wall|Under the floor bare|Joints must be protected and checkable.
+Which test checks for damaged insulation?|Insulation resistance test|Colour test|Weight test|It finds leakage between conductors.
+What confirms an earth path is unbroken?|Continuity test|Noise test|Smoke test|It checks the conductor is complete.
+In what order do you test a new installation?|Dead tests before live tests|Live tests first|No tests if lamps work|Faults should be found before power is applied.
+A larger load generally needs?|A larger cable|A thinner cable|No protection|More current needs more copper.
+A cooker should be on?|Its own circuit|A lighting circuit|A lamp holder|It draws a heavy current.
+Current taken by a 2300 W kettle on 230 V?|10 A|1 A|100 A|Current is power divided by voltage: 2300 / 230.`),
+Q('Fault finding',['Isolate first. Then work step by step: ask what happened, look for damage, test, fix the cause, and retest.'],
+`An MCB trips again immediately after reset. You should?|Find the fault before resetting|Hold it on|Fit a bigger MCB|The fault is still there.
+A lamp stays live when its switch is off. Likely cause?|Switch wired in the neutral|Lamp is too small|Cable is too new|The switch must break the live.
+A burning smell comes from a socket. First step?|Isolate the circuit|Spray water|Keep using it|Stop the current before inspecting.
+A loose terminal usually causes?|Heating and arcing|Lower bills|Better contact|Poor contact makes heat.
+An RCD trips. This points to?|Current leaking to earth|A blown bulb only|A low meter balance|It senses current going the wrong way.
+A blown fuse should be replaced with?|The same rating|Foil|A much higher rating|A higher rating leaves the cable unprotected.
+One socket is dead, others work. Check first?|Its connections, after isolating|The utility pole|The roof|The fault is probably local.`));
+const X=(n,t)=>['x',n,t],Q4=['L1','N1','L2','N2'],co=n=>['co',n,CO[2]];
+levels.push(
+Q('Spot the fault',['These questions describe wiring mistakes often seen in diagrams and on site. Trace every conductor from end to end before you trust a drawing.'],
+`Live goes into an MCB pole but the same pole leaves on the neutral wire. The fault is?|Live and neutral are swapped|The MCB is too big|Nothing is wrong|Each conductor must keep its identity.
+Three-point lighting uses three 2-way switches. What should the middle one be?|An intermediate switch|A bell push|A one-way switch|The middle position must swap both strappers.
+On a common 8-pin relay, pins 8 and 5 are?|Normally closed|Normally open|The coil|They are joined while the relay is off.
+On that relay, the normally open partner of pin 8 is?|Pin 6|Pin 5|Pin 2|It closes when the coil is energised.
+A 110 V siren on a 230 V supply will?|Likely be damaged|Work better|Use no current|Match the device rating to the supply.
+Before wiring any relay or timer you should?|Read the pin diagram on the device|Copy any online picture|Guess by colour|Pin layouts differ between models.
+With two changeovers and three sources, how many sources may feed the house at once?|Only one|Two|All three|Changeovers must never parallel sources.
+A neutral joined to a switched live would cause?|A short circuit when switched on|A dimmer lamp only|Lower bills|Fault current flows and protection should trip.`),
+G('Meter, MCBs and changeover','Utility power passes through the meter and its MCB. The generator has its own MCB. Both feed the changeover, which supplies the house. On each MCB, L1 and N1 are in, L2 and N2 are out. Earthing is not shown.',[P2('pole','Pole'),['meter','Meter',Q4],X('Utility MCB',Q4),P2('gen','Generator'),co('Changeover'),X('Generator MCB',Q4),P2('h','House')],'l:0.0,1.0 n:0.1,1.1 l:1.2,2.0 n:1.3,2.1 l:2.2,4.0 n:2.3,4.1 l:3.0,5.0 n:3.1,5.1 l:5.2,4.2 n:5.3,4.3 l:4.4,6.0 n:4.5,6.1'),
+G('Three sources, two changeovers','Changeover 1 picks utility (L1, N1) or generator (L2, N2). Its output goes to L1, N1 of changeover 2, which picks that or the solar inverter (L2, N2). The output feeds the house. Never charge the inverter from its own output.',[P2('u','Utility'),P2('gen','Generator'),P2('i','Inverter'),co('Changeover 1'),co('Changeover 2'),P2('h','House')],'l:0.0,3.0 n:0.1,3.1 l:1.0,3.2 n:1.1,3.3 l:3.4,4.0 n:3.5,4.1 l:2.0,4.2 n:2.1,4.3 l:4.4,5.0 n:4.5,5.1'),
+G('Relay alarm','Common 8-pin relay with a 230 V coil on pins 2 and 7, and a 230 V siren. Make the siren sound when the relay is powered, using contact 8 to 6. Always check the pin diagram on a real relay.',[P2('s','Supply'),X('8-pin relay',['2','1','8','7','3','4','5','6']),P2('a','Siren')],'n:0.1,1.0,2.1 l:0.0,1.3,1.2 l:1.7,2.0'),
+G('Photocell security light','Feed the photocell with live and neutral. Its LOAD terminal switches the lamp, and the lamp neutral returns to supply neutral.',[P2('s','Supply'),X('Photocell',['L','N','LOAD']),P2('a','Lamp')],'l:0.0,1.0 n:0.1,1.1,2.1 l:1.2,2.0'),
+G('Motor starter (DOL)','Single-phase direct-on-line starter with a 230 V contactor coil. Live: Stop 11, Stop 12 to Start 13, Start 14 to A1. Contactor 13 and 14 go across Start to hold it in. A2 goes to overload 95, then 96 to neutral. Power: live to contactor L1, T1 to overload IN, overload OUT to motor.',[P2('s','Supply'),X('Stop (NC)',['11','12']),X('Start (NO)',['13','14']),X('Contactor',['A1','A2','L1','T1','13','14']),X('Overload',['IN','OUT','95','96']),P2('a','Motor')],'l:0.0,1.0,3.2 l:1.1,2.0,3.4 l:2.1,3.5,3.0 l:3.1,4.2 l:3.3,4.0 l:4.1,5.0 n:0.1,4.3,5.1'));
+const PN=['+','−'],dc=' Use the Live colour for positive and the Neutral colour for negative. Real DC cables are usually red and black.';
+levels.push(...[
+Q('Voltage, current and power',['Voltage (V) is the electrical push, current (A) is the flow, and power (W) = voltage × current. Energy (Wh) = power × hours.','Solar panels and batteries give DC. Homes use AC, so an inverter converts it. Common battery system voltages are 12, 24 and 48 V. Higher voltage means less current for the same power.'],`Power of 12 V at 10 A?|120 W|22 W|1.2 W|Power is voltage times current.
+A 100 W load runs 5 hours. Energy used?|500 Wh|20 Wh|105 Wh|Energy is power times time.
+What do panels produce?|DC|AC at 230 V|Gas|An inverter is needed for AC loads.
+For 2400 W, which system draws least current?|48 V|12 V|24 V|Current is power divided by voltage.`),
+Q('Solar panels',['Monocrystalline panels are usually more efficient than polycrystalline. The watt rating is measured under standard test conditions, so real output is often lower.','Read the label: Voc (open-circuit voltage), Isc (short-circuit current), Vmp and Imp (voltage and current at maximum power).','Series adds voltage. Parallel adds current. In Nigeria, face panels roughly south with a slight tilt of about 10 to 15 degrees, away from shade, and keep them clean.'],`Two identical panels in series give?|Double the voltage|Double the current|No change|Series adds voltage.
+Two identical panels in parallel give?|Double the current|Double the voltage|Zero output|Parallel adds current.
+What is Voc?|Voltage with nothing connected|Current when shorted|Battery size|It is used to check the controller voltage limit.
+Shade on part of a panel?|Can cut output sharply|Has no effect|Raises output|Shaded cells limit the others.`),
+Q('Batteries',['Types: flooded or tubular lead-acid (needs water and ventilation), AGM and gel (sealed), and lithium iron phosphate or LiFePO4 (needs a battery management system, BMS).','Capacity is in amp-hours (Ah). Energy = V × Ah. To last long, use about 50% of a lead-acid battery and about 80% of LiFePO4, or follow the maker.','Series adds voltage. Parallel adds Ah. Never mix old and new or different types. A shorted battery can cause burns and fire, so remove rings and use insulated tools.'],`Energy stored in 12 V 200 Ah?|2400 Wh|212 Wh|16 Wh|Multiply volts by amp-hours.
+Two 12 V 200 Ah batteries in series give?|24 V 200 Ah|12 V 400 Ah|24 V 400 Ah|Series adds voltage only.
+The same two in parallel give?|12 V 400 Ah|24 V 200 Ah|24 V 400 Ah|Parallel adds capacity only.
+Why ventilate flooded batteries?|They release hydrogen|They need light|To raise voltage|Hydrogen can explode.
+What does a BMS do?|Protects lithium cells|Converts DC to AC|Cleans panels|It guards against unsafe voltage, current and temperature.`),
+Q('Controllers, inverters and sizing',['A charge controller protects the battery. MPPT harvests more than PWM in most setups. Panel Voc must stay below the controller limit, even on a cool bright morning.','Choose a pure sine wave inverter large enough for the running load and motor starting surge.','Example: 100 W for 10 hours = 1000 Wh. Battery at 12 V, 50% use and 85% efficiency: 1000 / (12 × 0.5 × 0.85) is about 196 Ah. Panels at 4.5 sun hours and 75% efficiency: about 300 W. Sun hours vary by place and season.'],`What does a charge controller do?|Controls battery charging|Makes AC|Measures earth|It prevents overcharging.
+Panel Voc is higher than the controller limit. You should?|Change the design|Connect anyway|Add water|Excess voltage can destroy the controller.
+Daily load is 200 W for 5 hours. Energy?|1000 Wh|40 Wh|205 Wh|200 times 5.
+An inverter for a pump must handle?|The starting surge|Only the lamp load|No load|Motors draw much more when starting.`),
+Q('Solar safety and protection',['Panels are live in daylight. DC arcs are hard to stop, so use DC-rated fuses, breakers and isolators. Put a fuse close to the battery positive.','Connect the battery to the controller first, then the panels. Disconnect in the reverse order. Size cables for current and length, earth metal frames, fit surge protection, and work safely on roofs.'],`Connect first to a charge controller?|Battery|Panels|Load on the panels|The controller needs the battery to set itself up.
+Which breaker for a panel string?|DC rated|Any AC breaker|None|AC breakers may not break a DC arc.
+Where does the battery fuse go?|Close to the positive terminal|On the roof|On the earth wire|It protects the whole cable run.
+A long thin DC cable causes?|Voltage drop and heat|More power|Faster charging|Resistance wastes energy.`),
+G('Batteries in series for 24 V','Join two 12 V batteries in series and feed a 24 V inverter. Use the Live colour for the series link.'+dc,[X('Battery 1',PN),X('Battery 2',PN),X('24 V inverter',PN)],'l:0.0,2.0 l:0.1,1.0 n:1.1,2.1'),
+G('Panels in parallel','Connect two panels in parallel to the controller input.'+dc,[X('Panel 1',PN),X('Panel 2',PN),X('Controller PV',PN)],'l:0.0,1.0,2.0 n:0.1,1.1,2.1'),
+G('Full off-grid system','Panel to controller PV. Controller battery terminals to the battery, with fuse 1 in the positive. Inverter fed from the battery through fuse 2.'+dc,[X('Panel',PN),X('Controller',['PV+','PV−','B+','B−']),X('Fuse 1',['in','out']),X('Battery',PN),X('Fuse 2',['in','out']),X('Inverter',PN)],'l:0.0,1.0 n:0.1,1.1 l:1.2,2.0 l:2.1,3.0,4.0 l:4.1,5.0 n:1.3,3.1,5.1')
+].map(l=>({...l,opt:true})));
+const FI='Tap each test to see the reading, then choose the fault. A healthy 230 V socket reads L to N 230 V, L to E 230 V and N to E about 0 V. On real circuits, live testing needs training and supervision.';
+levels.push(...[
+Q('Sockets and supply',[FI],
+`A kettle plugged into a socket does not work.|Neutral is broken|Live is broken|Earth is broken|Live passes through the kettle to the broken neutral, so both pins test live.|L to E=230 V;L to N=0 V;N to E with kettle in=230 V
+A socket is completely dead.|Live is broken|Neutral is broken|Earth is broken|No reading to neutral or earth means live is missing.|L to N=0 V;L to E=0 V;N to E=0 V
+Appliances work, but a safety check fails.|Earth is broken|Neutral is broken|Polarity is reversed|The circuit works without earth, which hides the danger.|L to N=230 V;L to E=0 V;N to E=0 V
+Appliances work, but the socket was recently replaced.|Live and neutral are reversed|Earth is broken|The socket is overloaded|The terminal marked N is the live one.|L to N=230 V;L to E=0 V;N to E=230 V
+Both terminals test live, even with everything unplugged.|Live is wired to the neutral terminal|The kettle is faulty|The earth rod is missing|With no load to pass voltage across, the neutral terminal must be fed by live.|L to N=0 V;L to E=230 V;N to E=230 V
+Appliances burn out soon after a socket is installed.|The socket is across two phases|Neutral is broken at the lamp|The fuse is too small|About 400 V is the voltage between two phases.|L to N=400 V
+Some rooms are very bright and others very dim.|The supply neutral is broken|A bulb has blown|A switch is faulty|On three-phase supplies a lost neutral unbalances voltages. Isolate and call the utility.|Phase 1 to N=310 V;Phase 2 to N=160 V`),
+Q('Lighting and bells',[FI],
+`Lamp is off with the switch on.|The bulb has blown|The switch is open|Neutral is broken|Full voltage reaches the holder, so the lamp itself has failed.|Across lamp holder=230 V;Bulb continuity=open
+Lamp is off with the switch on. The bulb is good.|The switch is faulty|The bulb has blown|The earth is broken|A closed switch should have almost no voltage across it.|Across the switch=230 V;Across lamp holder=0 V
+A person gets a shock changing a bulb with the switch off.|The switch is in the neutral|The bulb is too big|The earth is too long|The holder stays live when the neutral is switched.|Holder to earth, switch off=230 V
+A staircase lamp works only in some switch positions.|One strapper is broken|The bulb has blown|The MCB is too big|One of the two paths between the switches is open.|Strapper 1 continuity=closed;Strapper 2 continuity=open
+A bell rings without stopping.|The push button is stuck closed|The neutral is broken|The bell is earthed|The push is completing the circuit all the time.|Push contacts when released=closed
+Two lamps are both dim.|The lamps are wired in series|The lamps are in parallel|The switch is off|In series they share the voltage.|Across lamp A=115 V;Across lamp B=115 V`),
+Q('Protective devices',[FI],
+`An MCB trips the instant it is switched on.|Short circuit|Overload|Open neutral|Almost zero resistance between conductors causes a huge current.|Supply off, L to N resistance=0 ohms
+An MCB trips after several minutes of heavy use.|Overload|Short circuit|Open earth|The load is above the MCB rating, so it heats and trips.|MCB rating=16 A;Load current=24 A
+An RCD trips when a water heater is switched on.|Insulation leaking to earth|Loose neutral bar label|Low voltage|Very low insulation resistance lets current escape to earth.|Heater insulation L to E=0.02 megohms
+A terminal smells burnt and the lights flicker.|Loose connection|Reversed polarity|Missing earth|A poor contact heats up and drops voltage.|Supply voltage=230 V;Voltage at load=170 V`),
+Q('Motors, changeover and solar',[FI],
+`A starter runs only while Start is held.|Holding contact 13 to 14 is not working|The stop button is missing|The motor is earthed|The auxiliary contact should keep the coil fed.|13 to 14 with contactor pulled in=open
+A single-phase motor hums but does not start.|Faulty capacitor|Supply too healthy|Reversed earth|Without it the motor may lack starting torque. A jammed shaft can do this too.|Supply at motor=230 V;Shaft turns freely=yes;Capacitor=open
+The generator runs but the house is dead.|The changeover contact is faulty|The meter has no units|The utility neutral is broken|Power arrives at the changeover but does not leave it.|Changeover generator input=230 V;Output in generator position=0 V
+The solar battery is not charging in bright sun.|The panel cable is open|The inverter is too big|The battery is full|The panel has voltage but it never reaches the controller.|Voltage at panel=38 V;Voltage at controller PV=0 V
+A new battery connection shows a minus sign on the meter.|Polarity is reversed|The battery is fully charged|The fuse is too large|Do not connect it until positive and negative are corrected.|Red probe on cable marked positive=-12.6 V`)
+].map(l=>({...l,opt:true,sec:'Fault tracing'})));
+function netFault(){const f=net([],true,false),all=lv.parts.flatMap((p,k)=>p[2].map((t,j)=>k+'.'+j)),g=t=>{const i=lv.need.findIndex(x=>x[1].includes(t));return i<0?t:i};
+for(const a of all)for(const b of all){const is=f(a)===f(b),should=g(a)===g(b);if(is&&!should)return'Some terminals are joined that must stay separate. Check for a crossed cable.';}
+for(const a of all)for(const b of all)if(g(a)===g(b)&&f(a)!==f(b))return'A connection is still missing. Follow the supply from its source to the end.';
+if(W.some(w=>lv.need[g(w[0])][0]!==w[2]))return'Wrong cable colour. Brown is live, blue is neutral, green is earth.';return''}
+const ranks=['New apprentice','Helper','Junior wireman','Wireman','Installer','Senior installer'];
+const core=()=>me.done.filter(i=>!levels[i].opt).length,total=()=>levels.filter(l=>!l.opt).length;
+const rank=()=>ranks[Math.floor(core()/total()*(ranks.length-1))];
+const pinBox='<label>4-digit PIN<input id="pin" type="password" inputmode="numeric" maxlength="4"></label>';
+function login(msg=''){me=null;app.innerHTML=`<h1>Bammylight Wiring Academy</h1><p>Learn it, wire it, pass it.</p>
+<div class="card"><label>Full name<input id="nm"></label>${pinBox}<p role="status">${msg}</p><button class="main" id="go">Sign in</button> <button id="new">Create account</button></div>`;
+$('#new').onclick=()=>form();
+$('#go').onclick=()=>{const u=db['u:'+$('#nm').value.trim().toLowerCase()];if(!u||u.pin!==$('#pin').value)return login('Name or PIN is wrong. New students should tap Create account.');me=u;home()}}
+// key, label, input type, required
+const FIELDS=[['name','Full name','text',1],['dob','Date of birth','date',1],['sex','Sex','text',0],['phone','Phone number','tel',1],['email','Email','email',0],['address','Home address','text',1],['kin','Parent, guardian or next of kin','text',1],['kinphone','Their phone number','tel',1],['edu','Highest education','text',0],['start','Training start date','date',0]];
+const age=d=>{const b=new Date(d),n=new Date();let a=n.getFullYear()-b.getFullYear();if(n.getMonth()<b.getMonth()||(n.getMonth()===b.getMonth()&&n.getDate()<b.getDate()))a--;return a};
+function form(v=me||{},msg=''){scrollTo(0,0);const edit=!!me;
+app.innerHTML=(edit?head('My profile')+(me.dob?`<p>Age: ${age(me.dob)}. Rank: ${rank()}.</p>`:''):'<h2>Create your account</h2>')+`<div class="card"><img id="pv" class="face" alt="Your picture" ${v.photo?`src="${v.photo}"`:'hidden'}><label>Your picture<input id="ph" type="file" accept="image/*"></label>${FIELDS.map(([k,l,t,r])=>`<label>${l}${r?' *':''}<input id="f-${k}" type="${t}" value="${esc(v[k]||'')}"></label>`).join('')}${edit?'':pinBox}<p role="status">${msg}</p><button class="main" id="sv">${edit?'Save changes':'Create account'}</button> ${edit?'':'<button id="bk">Back</button>'}</div><p class="mute">Details are stored on this device only. Anyone with access to this browser could read them.</p>`;
+if(!edit)$('#bk').onclick=()=>login();
+let photo=v.photo||'';
+$('#ph').onchange=e=>{const file=e.target.files[0];if(!file)return;const im=new Image(),url=URL.createObjectURL(file),fail=()=>{$('[role=status]').textContent='That picture could not be opened. Try a JPG or PNG.'};
+im.onload=()=>{const c=document.createElement('canvas'),m=Math.min(im.width,im.height);c.width=c.height=200;c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,200,200);photo=c.toDataURL('image/jpeg',.8);const pv=$('#pv');pv.src=photo;pv.hidden=false;URL.revokeObjectURL(url);$('[role=status]').textContent='Picture added. Save to keep it.'};
+im.onerror=fail;im.src=url};
+$('#sv').onclick=()=>{const u={};FIELDS.forEach(([k])=>u[k]=$('#f-'+k).value.trim());u.photo=photo;const pin=edit?me.pin:$('#pin').value,k='u:'+u.name.toLowerCase();
+const bad=FIELDS.find(f=>f[3]&&!u[f[0]]);if(bad)return form(u,'Please fill in: '+bad[1]+'.');
+if(!(age(u.dob)>=5&&age(u.dob)<=100))return form(u,'Check the date of birth.');
+if(![u.phone,u.kinphone].every(p=>/^\+?[\d ]{10,16}$/.test(p)))return form(u,'Enter valid phone numbers.');
+if(!/^\d{4}$/.test(pin))return form(u,'Choose a 4-digit PIN.');
+if(db[k]&&db[k]!==me)return form(u,'An account with this name already exists.');
+if(edit){delete db['u:'+me.name.toLowerCase()];Object.assign(me,u)}else me={...u,pin,done:[],tries:0,date:''};
+db[k]=me;save();edit?form(me,'Saved.'):home()}}
+function home(){const d=core(),all=d===total();
+app.innerHTML=`${me.photo?`<img class="face" src="${me.photo}" alt="">`:''}<h1>${esc(me.name)}</h1><div class="card"><b>Rank: ${rank()}</b><br>${d} of ${total()} levels passed, ${d*100} points, ${me.tries} attempts<br><progress max="${total()}" value="${d}" style="width:100%"></progress></div><div id="ls"></div><div class="row"><button class="main" id="ct" ${all?'':'disabled'}>Get certificate</button><button id="pf">My profile</button><button id="mt">Materials and terms</button><button id="out">Sign out</button></div>`;
+levels.forEach((l,i)=>{const b=document.createElement('button'),done=me.done.includes(i);b.className='lvl '+(done?'done':i===d?'next':'');b.disabled=!l.opt&&!done&&i>d;b.innerHTML=`<b>${l.opt?(l.sec?'Practice':'Solar'):'Level '+(i+1)}: ${l.t}</b><br><span class="mute">${l.qs?'Class and test':'Wiring practical'}${done?', passed':''}</span>`;b.onclick=()=>l.qs?lesson(i):lab(i);if(l.opt&&(!levels[i-1].opt||levels[i-1].sec!==l.sec))$('#ls').insertAdjacentHTML('beforeend',`<h2>${l.sec||'Solar installation (optional)'}</h2>`);$('#ls').append(b)});
+$('#out').onclick=()=>login();$('#mt').onclick=materials;$('#pf').onclick=()=>form();$('#ct').onclick=cert}
+function pass(i){if(!me.done.includes(i))me.done.push(i);if(core()===total()&&!me.date)me.date=new Date().toLocaleDateString('en-GB');save()}
+const head=t=>`<button onclick="home()">Back to levels</button><h2>${t}</h2>`;
+function lesson(i){const l=levels[i];app.innerHTML=head(l.t)+l.lesson.map(p=>`<div class="card">${p}</div>`).join('')+'<button class="main" id="st">Start test</button>';$('#st').onclick=()=>quiz(i,0,0)}
+function quiz(i,n,score){const l=levels[i];scrollTo(0,0);
+if(n===l.qs.length){const ok=score>=Math.ceil(n*.75);me.tries++;ok?pass(i):save();app.innerHTML=head(ok?'Passed':'Not yet')+`<p>You scored ${score} of ${n}. ${ok?'The next level is open.':'You need 75%. Read the class again and retry.'}</p>`;return}
+const [q,a,b,c,why,rd]=l.qs[n],o=[a,b,c].sort(()=>Math.random()-.5);
+app.innerHTML=head(`Question ${n+1} of ${l.qs.length}`)+`<p>${q}</p>`+(rd?rd.split(';').map(r=>{const [p,v]=r.split('=');return`<button class="opt rd" data-v="${p}: ${v}">Test ${p}</button>`}).join('')+'<p><b>What is the fault?</b></p>':'')+o.map(x=>`<button class="opt">${x}</button>`).join('')+'<div id="fb"></div>';
+app.querySelectorAll('.rd').forEach(el=>el.onclick=()=>el.textContent=el.dataset.v);
+app.querySelectorAll('.opt:not(.rd)').forEach(el=>el.onclick=()=>{const ok=el.textContent===a;app.querySelectorAll('.opt:not(.rd)').forEach(x=>{x.disabled=true;if(x.textContent===a)x.classList.add('good')});if(!ok)el.classList.add('bad');$('#fb').innerHTML=`<div class="card">${ok?'Correct.':'Wrong.'} ${why}</div><button class="main" id="nx">Continue</button>`;$('#nx').onclick=()=>quiz(i,n+1,score+ok)})}
+let W,sel,col,state,lv;
+function lab(i){lv=levels[i];W=[];sel=null;col='l';state=lv.parts.filter(p=>/^(sw|int)/.test(p[0])).map(()=>0);
+app.innerHTML=head(lv.t)+`<div class="card">${lv.brief}<br><span class="mute">Pick a cable colour, then tap two terminals to join them. Tap a cable to remove it. Operate the switches to try your circuit, then press Check.</span></div>
+<div class="row">${[['l','Live'],['n','Neutral'],['e','Earth']].map(c=>`<button data-c="${c[0]}"><span class="sw" style="background:var(--${c[0]})"></span> ${c[1]}</button>`).join('')}</div>
+<div id="board"><svg id="wires"></svg></div><div class="row"><button class="main" id="ck">Check my wiring</button><button id="cl">Remove all cables</button></div><div id="fb" role="status"></div>`;
+let s=0;lv.parts.forEach((p,k)=>{const d=document.createElement('div');d.className='part';d.dataset.p=k;const isS=/^(sw|int)/.test(p[0]),si=isS?s++:0;
+const ph={mcb:'mcb',sw1:p[1]==='Bell push'?'push':'sw1',sw2:'sw2',int:'int',lamp:p[1]==='Bell'?'bell':'lamp',socket:'socket',meter:'meter',co:'co',fuse:'fuse',cu:'cu',rcd:'rcd',mcbx:'mcb',load:'lamp'}[p[0]];
+d.innerHTML=`${ph?pic(ph,p[1]):''}<b>${p[1]}</b><div class="row">${p[2].map((t,j)=>`<button class="t" data-t="${k}.${j}">${t}</button>`).join('')}</div>${isS?`<button data-s="${si}">Operate (position 1)</button>`:''}`;$('#board').append(d)});
+app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{col=b.dataset.c;mark()});
+app.querySelectorAll('.t').forEach(b=>b.onclick=()=>{const t=b.dataset.t;if(sel&&sel!==t){W.push([sel,t,col]);sel=null}else sel=sel?null:t;$('#fb').innerHTML='';draw()});
+app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const k=b.dataset.s;state[k]^=1;b.textContent=`Operate (position ${state[k]+1})`;draw()});
+$('#cl').onclick=()=>{W=[];sel=null;$('#fb').innerHTML='';draw()};$('#ck').onclick=()=>check(i);mark();draw()}
+function mark(){app.querySelectorAll('[data-c]').forEach(b=>b.style.borderColor=b.dataset.c===col?'var(--ink)':'')}
+// electrical net: join terminals with cables, then with internal contacts
+function net(st,mcb=true,internal=true){const par={},f=x=>par[x]===undefined||par[x]===x?x:f(par[x]),j=(a,b)=>{a=f(a);b=f(b);if(a!==b)par[a]=b};
+W.forEach(w=>j(w[0],w[1]));let s=0;if(internal)lv.parts.forEach(([type],k)=>{const c=(a,b)=>j(k+'.'+a,k+'.'+b);if(type==='mcb'&&mcb)c(0,1);if(type==='sw1'){if(st[s++])c(0,1)}if(type==='sw2')c(0,st[s++]?2:1);if(type==='int'){if(st[s++]){c(0,3);c(1,2)}else{c(0,2);c(1,3)}}});
+return f}
+function loadsOn(st){const f=net(st),L=f('0.0'),N=f('0.1');return lv.parts.map((p,k)=>p[0]==='lamp'?{k,on:(f(k+'.0')===L&&f(k+'.1')===N)||(f(k+'.1')===L&&f(k+'.0')===N),hot:f(k+'.0')===L||f(k+'.1')===L}:null).filter(Boolean)}
+const short=st=>{const f=net(st);return f('0.0')===f('0.1')||f('0.0')===f('0.2')||f('0.1')===f('0.2')};
+function draw(){const bd=$('#board').getBoundingClientRect(),pt=t=>{const r=app.querySelector(`[data-t="${t}"]`).getBoundingClientRect();return[r.x+r.width/2-bd.x,r.y+r.height/2-bd.y]};
+$('#wires').innerHTML=W.map((w,i)=>{const a=pt(w[0]),b=pt(w[1]),y=Math.max(a[1],b[1])+30+(i%4)*7;return`<path data-w="${i}" stroke="var(--${w[2]})" d="M${a}C${a[0]},${y} ${b[0]},${y} ${b}"/>`}).join('');
+app.querySelectorAll('[data-w]').forEach(p=>p.onclick=()=>{W.splice(p.dataset.w,1);draw()});
+app.querySelectorAll('.t').forEach(b=>b.classList.toggle('sel',b.dataset.t===sel));
+const bad=short(state);loadsOn(state).forEach(o=>app.querySelector(`[data-p="${o.k}"]`).classList.toggle('lit',o.on&&!bad))}
+onresize=()=>{if($('#board'))draw()};
+function fault(){const n=state.length,combos=[...Array(1<<n)].map((_,m)=>state.map((_,b)=>m>>b&1));
+if(combos.some(short))return'Short circuit. Live, neutral and earth must never be joined to each other.';
+const wires=net([],true,false);
+for(const w of W){const g=wires(w[0]),need=g===wires('0.1')?'n':g===wires('0.2')?'e':'l';if(w[2]!==need)return'Wrong cable colour. Use blue for neutral, green for earth and brown for live and switch wires.'}
+const sk=lv.parts.findIndex(p=>p[0]==='socket');
+for(const st of combos){const f=net(st),o=net(st,false),ls=loadsOn(st);
+if(sk>=0&&[0,1,2].some(j=>f(sk+'.'+j)!==f('0.'+j)))return'The socket terminals are not all fed correctly. Match L, N and E.';
+if(loadsOn(st).some(x=>!x.on&&x.hot))return'A load is still live while off. Switch the live wire, not the neutral.';
+if(net(st,false)&&lv.parts.some((p,k)=>(p[0]==='lamp'&&[0,1].some(j=>o(k+'.'+j)===o('0.0')))||(p[0]==='socket'&&o(k+'.0')===o('0.0'))))return'Something bypasses the MCB. All live feeds must pass through it.';
+const base=loadsOn(combos[0]);
+for(let i=0;i<ls.length;i++){const ctl=lv.loads[i],par=s=>ctl.reduce((a,c)=>a^s[c],0),want=ctl.length===1?!!st[ctl[0]]:!!(base[i].on^par(st));if(ls[i].on!==want)return`${lv.parts[ls[i].k][1]} does not respond correctly to the switches. Trace the live path again.`}}
+return''}
+function check(i){const e=lv.need?netFault():fault();me.tries++;if(!e)pass(i);else save();$('#fb').innerHTML=`<div class="card"><b>${e?'Not correct yet':'Correct connection. Level passed.'}</b><br>${e}</div>${e?'':'<button class="main" onclick="home()">Next level</button>'}`}
+function cert(){app.innerHTML=head('Your certificate').replace('<h2','<h2 class="no"')+`<div id="cert"><h1>Bammylight Enterprises</h1><p>Certificate of completion</p><h2>${esc(me.name)}</h2><p>has passed all ${total()} core levels of the Wiring Academy classes, tests and simulated practicals, reaching the rank of ${rank()}.</p><p>Date: ${me.date}</p><br><p>______________________<br>Instructor</p></div><button class="main" onclick="print()">Print or save as PDF</button>`}
+// Real photos go here as data URIs, e.g. PHOTOS.mcb='data:image/jpeg;base64,...'
+const PHOTOS={};
+const svg=b=>`<svg class="pic" viewBox="0 0 100 60" aria-hidden="true" fill="none" stroke="#14283d" stroke-width="3">${b}</svg>`;
+const box=x=>`<rect x="28" y="5" width="44" height="50" rx="5"/>${x}`;
+const rocker=box('<rect x="41" y="17" width="18" height="26"/>');
+const ART={cable:'<path d="M5 30H60" stroke-width="18" stroke="#9aa5ae"/><path d="M60 25L95 10" stroke="#8a4b22"/><path d="M60 30H95" stroke="#3d9b35"/><path d="M60 35L95 50" stroke="#1668c7"/>',
+mcb:box('<rect x="42" y="20" width="16" height="14" fill="#14283d"/>'),rcd:box('<rect x="36" y="16" width="14" height="22" fill="#14283d"/><circle cx="61" cy="43" r="5" fill="#ffc20e"/>'),
+fuse:'<path d="M10 30H30M70 30H90M30 30H70"/><rect x="30" y="20" width="40" height="20"/>',cu:'<rect x="8" y="8" width="84" height="44"/><path d="M24 20v20M38 20v20M52 20v20M66 20v20M80 20v20" stroke-width="8"/>',
+sw1:rocker,sw2:rocker,int:rocker,push:box('<circle cx="50" cy="30" r="11"/>'),socket:box('<path d="M50 14v9M37 39h9M54 39h9" stroke-width="5"/>'),
+lamp:'<circle cx="50" cy="24" r="18"/><path d="M42 42h16v14H42z"/>',bell:'<path d="M28 45Q32 8 50 8T72 45Z"/><circle cx="50" cy="52" r="4"/>',
+rod:'<path d="M10 15H90"/><path d="M50 5V55M44 47L50 58L56 47" stroke="#b87333" stroke-width="5"/>',conduit:'<path d="M10 15H60Q80 15 80 55" stroke-width="12" stroke="#9aa5ae"/>',
+jbox:'<circle cx="50" cy="30" r="20"/><path d="M5 30h25M70 30h25M50 2v8M50 50v8"/>',tester:'<path d="M15 30H45"/><rect x="45" y="22" width="45" height="16" rx="6" fill="#ffc20e"/>'};
+const pic=(k,n)=>PHOTOS[k]?`<img class="pic" src="${PHOTOS[k]}" alt="${n}">`:svg(ART[k]);
+// detailed drawings
+const R=(x,y,w,h,f,r=2)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" stroke="#777" stroke-width=".7"/>`;
+const C=(x,y,r,f)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" stroke="#777" stroke-width=".7"/>`;
+const P=(d,c,w)=>`<path d="${d}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+const T=(x,y,t,z=5)=>`<text x="${x}" y="${y}" font-size="${z}" text-anchor="middle" fill="#222" stroke="none">${t}</text>`;
+const screw=(x,y)=>C(x,y,2.2,'#c9ced2')+P(`M${x-1.4} ${y}h2.8`,'#555',.7);
+const plate=b=>R(23,5,56,54,'#b9bdc0',5)+R(21,3,56,54,'#f7f7f3',5)+screw(27,30)+screw(71,30)+b;
+const rock=(x,t)=>R(x,16,14,28,'#d9dad5')+R(x+1,17,12,14,'#fff')+T(x+7,52,t);
+const breaker=(t,x)=>R(34,4,34,52,'#c4c8ca')+R(32,3,34,52,'#f5f5f2')+screw(49,9)+screw(49,49)+R(42,18,14,15,'#333')+R(43,19,12,6,'#666')+T(49,41,t,6)+x;
+Object.assign(ART,{
+cable:P('M4 34Q25 22 58 30','#8d969d',20)+P('M4 31Q25 19 58 27','#c3cacf',8)+P('M58 25Q72 14 88 10','#8a4b22',6)+P('M58 30H90','#3d9b35',6)+P('M58 30H90','#f2d20c',2)+P('M58 35Q72 46 88 50','#1668c7',6)+P('M88 10l7-2M90 30h7M88 50l7 2','#c87533',2.5),
+mcb:breaker('C16',''),
+rcd:breaker('30mA',C(61,42,3.5,'#ffc20e')+T(61,44,'T',4)),
+fuse:P('M6 30H94','#b8bec3',5)+R(22,20,56,20,'#f3ead8',4)+R(20,18,12,24,'#c9ced2')+R(68,18,12,24,'#c9ced2')+T(50,33,'13A',8),
+cu:R(5,6,90,50,'#c4c8ca',4)+R(3,4,90,50,'#f5f5f2',4)+[0,1,2,3,4,5].map(i=>R(10+i*13,16,12,28,'#fff',1)+R(13+i*13,24,6,10,i?'#333':'#d22')).join(''),
+sw1:plate(rock(42,'1 way')),sw2:plate(rock(42,'2 way')),int:plate(rock(42,'INTER')),
+push:plate(C(49,30,13,'#d9dad5')+C(49,29,9,'#fff')+T(49,32,'BELL',5)),
+socket:plate(R(46,12,6,11,'#333')+R(33,35,12,6,'#333')+R(53,35,12,6,'#333')+R(61,9,9,14,'#d9dad5')),
+lamp:C(50,21,18,'#fff1a8')+C(43,15,5,'#fffbe0')+P('M43 34L46 20L50 27L54 20L57 34','#b8860b',1)+R(40,37,20,9,'#c9ced2')+P('M40 40h20M40 43h20','#777',1)+R(36,46,28,12,'#f5f5f2',3),
+bell:P('M28 46Q28 8 50 8T72 46Z','#8c6d1f',1)+`<path d="M28 46Q28 8 50 8T72 46Z" fill="#d9ac35" stroke="none"/>`+P('M36 36Q38 17 48 14','#f7dc8a',4)+R(24,45,52,6,'#444')+C(50,55,4,'#999'),
+rod:R(0,40,100,20,'#9b7653',0)+P('M50 8V55','#b87333',7)+R(43,16,14,9,'#c9ced2')+P('M56 20Q74 14 94 22','#3d9b35',5),
+conduit:P('M6 16H58Q80 16 80 56','#8d969d',15)+P('M6 13H58Q83 13 83 56','#d5dade',4)+R(28,7,10,18,'#aab2b8'),
+jbox:P('M2 30h30M68 30h30M50 2v12','#9aa5ae',9)+C(50,32,23,'#c4c8ca')+C(49,30,22,'#f5f5f2')+screw(36,30)+screw(62,30),
+tester:P('M6 30H34','#aab2b8',4)+R(32,23,14,14,'#eee')+R(44,20,48,20,'#ffc20e',9)+C(58,30,4,'#e33')+T(76,33,'VOLT',7)});
+ART.meter=plate(R(30,10,38,18,'#cfe8c8')+T(49,22,'0246 kWh',6)+[0,1,2,3,4,5].map(i=>C(36+i%3*13,36+(i>2)*10,3.5,'#ddd')).join(''));
+ART.co=plate(C(49,32,15,'#d22')+P('M49 32L38 22','#222',6)+T(32,54,'MAINS')+T(49,13,'OFF')+T(67,54,'GEN'));
+const MATS=`co|Changeover switch|A switch that connects the building to the utility or the generator, with an off position.|It stops the two supplies meeting, which protects equipment and utility workers.
+meter|Energy meter|Records the electricity used in kilowatt-hours. Many are prepaid.|It is how energy is billed. Its seals must never be broken.
+cable|Twin-and-earth cable|Insulated live and neutral with an earth wire inside one sheath.|It carries current safely. A size too small for the load overheats and can start a fire.
+mcb|MCB (miniature circuit breaker)|An automatic switch in the consumer unit that can be reset after it trips.|It disconnects on overload or short circuit, protecting cables from burning.
+rcd|RCD (residual current device)|Compares current in live and neutral and trips when some is leaking away.|The leak may be passing through a person. It reduces the risk of fatal shock, but never makes live work safe.
+fuse|Fuse|A thin wire in a holder that melts when current is too high.|It protects the circuit. Replace it with the same rating only, never with ordinary wire.
+cu|Consumer unit (distribution board)|The box holding the main switch, RCD and MCBs.|It splits the supply into separate circuits, so one fault need not cut all power.
+sw1|One-way switch|Terminals COM and L1. It opens or closes one path.|Controls a load from one place. It goes in the live wire.
+sw2|Two-way switch|Terminals COM, L1 and L2. It moves COM between two paths.|A pair controls one lamp from two places, such as a staircase. The wires linking L1 and L2 are called strappers.
+int|Intermediate switch|Four terminals. It swaps the two strappers over.|Adds a third or further control point between two 2-way switches.
+push|Bell push|A switch that is closed only while pressed.|So the bell rings only when someone wants it to.
+lamp|Lamp and holder|The holder supports the bulb and connects live and neutral to it.|Gives a safe, firm connection and lets bulbs be replaced.
+bell|Electric bell|Makes sound when current flows.|Signals that someone is at the door.
+socket|Socket outlet|A point with live, neutral and earth for plugging in appliances.|Lets appliances connect safely without joining wires.
+rod|Earth electrode (rod)|A metal rod driven into the ground and joined to the earthing system.|Gives fault current a path to earth so that, with the right protection, the supply is cut off.
+conduit|Conduit|PVC or metal pipe that cables run through.|Protects cables from knocks, moisture and rodents, and allows rewiring.
+jbox|Junction box|An enclosure where cables are joined.|Keeps joints covered and accessible for checking.
+tester|Voltage tester|An instrument that shows whether a conductor is live.|Confirms a circuit is dead before you touch it. Test the tester before and after.`;
+function materials(){scrollTo(0,0);app.innerHTML=head('Materials and terms')+MATS.split('\n').map(x=>{const [k,n,what,why]=x.split('|');return`<div class="card">${pic(k,n)}<h3>${n}</h3><p>${what}</p><p><b>Why it is needed:</b> ${why}</p></div>`}).join('')}
+login();
+</script></body></html>
